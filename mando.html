@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120a4f">
+<meta name="robots" content="noindex">
+<title>Mando · Expedientes GreenWashing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Space+Mono:wght@400;700&family=Bungee&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--deep:#120a4f;--ind:#1d1273;--vio:#3424b8;--gold:#ffc15c;--red:#ef3e45;--lime:#9be15d;--ink:#f4f1ff;--mute:#b3addf;--line:rgba(255,255,255,.18)}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:linear-gradient(#120a4f,#2a1a8a);color:var(--ink);font:17px/1.4 "Space Grotesk",system-ui,sans-serif;display:flex;flex-direction:column;gap:18px;padding:max(18px,env(safe-area-inset-top)) 18px max(18px,env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.mono{font-family:"Space Mono",ui-monospace,monospace}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;border:0}
+button:disabled{opacity:.35;cursor:default}
+button:not(:disabled):active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header b{font-family:"Bungee",sans-serif;font-weight:400;font-size:22px}
+#estado{font-size:13px;color:var(--mute);text-align:right}
+#estado::before{content:"●";margin-right:6px;color:var(--mute)}
+#estado.ok::before{color:var(--lime)}
+#estado.err{color:#ff9a9e}#estado.err::before{color:var(--red)}
+.aviso{background:rgba(18,10,79,.7);border:1px solid var(--line);padding:14px 16px;font-size:15px}
+.nav{display:grid;grid-template-columns:1fr 1.4fr;gap:12px;flex:1;min-height:180px;max-height:320px}
+.nav button{border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:700;font-size:18px;min-height:96px}
+.nav .prev{background:rgba(255,255,255,.08);border:1.5px solid var(--line)}
+.nav .next{background:var(--gold);color:var(--deep)}
+.nav span{font-size:44px;line-height:1}
+h2{margin:0;font-size:12px;letter-spacing:.12em;color:var(--mute);font-weight:400}
+.voto{display:grid;gap:10px}
+.fila{display:grid;grid-template-columns:1fr auto auto auto;align-items:center;gap:10px;background:rgba(18,10,79,.6);border:1px solid var(--line);padding:10px 10px 10px 14px}
+.fila b{display:block}.fila small{color:var(--mute);font-size:12px}
+.fila.a b{color:var(--lime)}.fila.b b{color:var(--gold)}
+.fila button{width:56px;height:56px;border-radius:6px;background:rgba(255,255,255,.1);border:1.5px solid var(--line);font-size:28px;font-weight:700;line-height:1}
+.fila output{min-width:2ch;text-align:center;font-size:24px}
+#reveal{background:var(--red);border-radius:6px;min-height:64px;font-weight:700;font-size:18px}
+#reveal.armed{background:#ffd9da;color:#8a0f14}
+.nota{font-size:12px;color:var(--mute);text-align:center;margin:-8px 0 0}
+</style>
+</head>
+<body>
+<header><b>Mando</b><span id="estado" class="mono" role="status">conectando…</span></header>
+<div class="aviso" id="aviso" hidden>Escanea el QR de la pantalla (botón <b>Mando</b> de la presentación) para conectar este móvil.</div>
+
+<div class="nav">
+  <button class="prev" id="prev"><span aria-hidden="true">◀</span>Anterior</button>
+  <button class="next" id="next"><span aria-hidden="true">▶</span>Siguiente</button>
+</div>
+
+<h2 class="mono">VOTACIÓN</h2>
+<div class="voto">
+  <div class="fila a"><div><b>CrocoViva</b><small>Expediente A</small></div><button data-v="A" data-d="-1" aria-label="Quitar voto A">−</button><output id="nA">0</output><button data-v="A" data-d="1" aria-label="Sumar voto A">+</button></div>
+  <div class="fila b"><div><b>SkyForge</b><small>Expediente B</small></div><button data-v="B" data-d="-1" aria-label="Quitar voto B">−</button><output id="nB">0</output><button data-v="B" data-d="1" aria-label="Sumar voto B">+</button></div>
+</div>
+<button id="reveal">Revelar el falso</button>
+<p class="nota">Pulsa dos veces para revelar. El recuento que vale es el de la pantalla.</p>
+
+<script src="js/mando-core.js"></script>
+<script>
+{
+const M = window.MandoCore;
+const canal = new URLSearchParams(location.search).get('c');
+const estado = document.getElementById('estado');
+const setEstado = (txt, cls) => { estado.textContent = txt; estado.className = 'mono ' + (cls || ''); };
+
+if (!M.isChannel(canal)) {
+  document.getElementById('aviso').hidden = false;
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  setEstado('sin conectar', 'err');
+} else {
+  /* Envíos en fila, para que lleguen en el mismo orden en que se pulsan. */
+  let cola = Promise.resolve();
+  const enviar = (cmd) => {
+    cola = cola.then(() => fetch(M.NTFY + '/' + canal, { method: 'POST', body: JSON.stringify(cmd) }))
+      .then(r => { if (!r.ok) throw new Error(r.status); setEstado('conectado', 'ok'); })
+      .catch(() => setEstado('error al enviar', 'err'));
+  };
+  const toque = () => { try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} };
+
+  document.getElementById('next').addEventListener('click', () => { toque(); enviar({ c: 'next' }); });
+  document.getElementById('prev').addEventListener('click', () => { toque(); enviar({ c: 'prev' }); });
+
+  const n = { A: 0, B: 0 };
+  document.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => {
+    toque();
+    const v = b.dataset.v, d = +b.dataset.d;
+    n[v] = Math.max(0, n[v] + d);
+    document.getElementById('n' + v).value = n[v];
+    enviar({ c: 'vote', v, d });
+  }));
+
+  const rev = document.getElementById('reveal');
+  let armado = null;
+  const desarmar = () => { clearTimeout(armado); armado = null; rev.classList.remove('armed'); rev.textContent = 'Revelar el falso'; };
+  rev.addEventListener('click', () => {
+    toque();
+    if (!armado) { rev.classList.add('armed'); rev.textContent = '¿Seguro? Pulsa otra vez'; armado = setTimeout(desarmar, 4000); return; }
+    desarmar();
+    enviar({ c: 'reveal' });
+  });
+
+  enviar({ c: 'hello' });
+}
+}
+</script>
+</body>
+</html>
