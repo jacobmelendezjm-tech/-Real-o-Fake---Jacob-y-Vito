@@ -21,16 +21,22 @@ const until = async (fn, ms = 3000) => {
 
 /* ---------- móvil: mando.html ---------- */
 
-async function abrirMando(browser, { url = file('mando.html') + '?c=' + CANAL, status = 200 } = {}) {
+// estado(n) decide la respuesta HTTP al envío n (0 = el hello); retraso en ms antes de responder.
+async function abrirMando(browser, { url = file('mando.html') + '?c=' + CANAL, status = 200, estado = () => status, retraso = 0 } = {}) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  const enviados = [];
+  const enviados = [];   // envíos aceptados (200)
+  let n = 0;
   await page.route('https://ntfy.sh/**', async (route) => {
     const req = route.request();
-    if (req.method() === 'POST') enviados.push({ url: req.url(), body: req.postData() });
-    await route.fulfill({ status, contentType: 'application/json', body: '{}', headers: { 'access-control-allow-origin': '*' } });
+    const st = estado(n++);
+    if (retraso) await new Promise((r) => setTimeout(r, retraso));
+    if (req.method() === 'POST' && st === 200) enviados.push({ url: req.url(), body: req.postData() });
+    await route.fulfill({ status: st, contentType: 'application/json', body: '{}', headers: { 'access-control-allow-origin': '*' } });
   });
   await page.goto(url);
-  return { page, enviados, cuerpos: () => enviados.map((e) => JSON.parse(e.body)) };
+  // órdenes recibidas en orden, deshaciendo los lotes {"c":"multi","l":[...]}
+  const cuerpos = () => enviados.map((e) => JSON.parse(e.body)).flatMap((c) => c.c === 'multi' ? c.l : [c]);
+  return { page, enviados, cuerpos };
 }
 
 test('mando: al abrir envía hello al canal', async (browser) => {
@@ -80,7 +86,7 @@ test('mando: sin canal pide escanear el QR y desactiva los botones', async (brow
 });
 
 test('mando: si ntfy falla muestra un aviso de error', async (browser) => {
-  const { page } = await abrirMando(browser, { status: 429 });
+  const { page } = await abrirMando(browser, { status: 500 });
   await until(async () => assert.match(await page.locator('#estado').textContent(), /error/i));
 });
 
@@ -99,6 +105,27 @@ test('mando: un envío atascado no bloquea los siguientes', async (browser) => {
   await until(async () => assert.match(await page.locator('#estado').textContent(), /error/i), 8000);
   await page.getByRole('button', { name: /Anterior/ }).click();
   await until(() => assert.deepEqual(enviados.at(-1), { c: 'prev' }));
+});
+
+test('mando: si ntfy dice 429 guarda las pulsaciones y las reintenta sin perder ninguna', async (browser) => {
+  // el hello pasa; los dos envíos siguientes reciben 429; luego todo bien
+  const { page, cuerpos } = await abrirMando(browser, { estado: (n) => (n === 1 || n === 2 ? 429 : 200) });
+  await until(() => assert.equal(cuerpos().length, 1));
+  await page.getByRole('button', { name: /Siguiente/ }).click();
+  await until(async () => assert.match(await page.locator('#estado').textContent(), /límite/i));
+  await page.getByRole('button', { name: 'Sumar voto A' }).click();
+  await until(() => assert.deepEqual(cuerpos().slice(1), [{ c: 'next' }, { c: 'vote', v: 'A', d: 1 }]), 15000);
+  await until(async () => assert.match(await page.locator('#estado').textContent(), /conectado/));
+});
+
+test('mando: las pulsaciones rápidas se agrupan en pocos envíos', async (browser) => {
+  const { page, enviados, cuerpos } = await abrirMando(browser, { retraso: 300 });
+  await until(() => assert.equal(enviados.length, 1));
+  const mas = page.getByRole('button', { name: 'Sumar voto A' });
+  for (let i = 0; i < 10; i++) await mas.click({ delay: 0 });
+  await until(() => assert.equal(cuerpos().filter((c) => c.c === 'vote').length, 10), 6000);
+  assert.ok(enviados.length - 1 <= 4, 'envíos de votos: ' + (enviados.length - 1));
+  assert.equal(await page.locator('#nA').textContent(), '10');
 });
 
 /* ---------- ordenador: index.html ---------- */
@@ -211,6 +238,16 @@ test('ordenador: si ntfy responde con un error HTTP vuelve a escuchar solo', asy
   await enviar({ c: 'next' });
   await until(async () => assert.equal(await paso(), '02 / 14'), 8000);
   assert.ok(conexiones.length >= 2);
+});
+
+test('ordenador: aplica los lotes de órdenes en orden', async (browser) => {
+  const { page, enviar, paso, abrirPanel } = await abrirPresentacion(browser);
+  await abrirPanel();
+  await enviar({ c: 'multi', l: [{ c: 'next' }, { c: 'next' }] });
+  await until(async () => assert.equal(await paso(), '03 / 14'));
+  await enviar({ c: 'multi', l: [{ c: 'vote', v: 'A', d: 1 }, { c: 'vote', v: 'A', d: 1 }, { c: 'vote', v: 'B', d: 1 }] });
+  await until(async () => assert.equal(await page.locator('#vA').textContent(), '2'));
+  assert.equal(await page.locator('#vB').textContent(), '1');
 });
 
 test('ordenador: las flechas del teclado siguen funcionando', async (browser) => {

@@ -73,13 +73,32 @@ if (!M.isChannel(canal)) {
   document.querySelectorAll('button').forEach(b => b.disabled = true);
   setEstado('sin conectar', 'err');
 } else {
-  /* Envíos en fila, para que lleguen en el mismo orden en que se pulsan. */
-  let cola = Promise.resolve();
-  const enviar = (cmd) => {
-    cola = cola.then(() => fetch(M.NTFY + '/' + canal, { method: 'POST', body: JSON.stringify(cmd), signal: AbortSignal.timeout(5000) }))
-      .then(r => { if (!r.ok) throw new Error(r.status); setEstado('conectado', 'ok'); })
-      .catch(() => setEstado('error al enviar', 'err'));
+  /* Envíos de uno en uno y en orden. Lo que se pulsa mientras otro envío va de camino se junta
+     en un solo mensaje {"c":"multi","l":[...]}: ntfy.sh sin cuenta solo deja unos 60 envíos
+     seguidos y después uno cada 5 s. Si responde 429 (límite), se guardan y se reintenta. */
+  const pendientes = [];
+  let enviando = false, esperarHasta = 0;
+  const bombear = async () => {
+    if (enviando || !pendientes.length || Date.now() < esperarHasta) return;
+    enviando = true;
+    const lote = pendientes.splice(0, M.MAX_LOTE);
+    const cuerpo = lote.length === 1 ? lote[0] : { c: 'multi', l: lote };
+    try {
+      const r = await fetch(M.NTFY + '/' + canal, { method: 'POST', body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(5000) });
+      if (r.status === 429) {
+        pendientes.unshift(...lote);   // no ha llegado: se reintenta luego
+        esperarHasta = Date.now() + 5000;
+        setTimeout(bombear, 5000);
+        setEstado('límite de ntfy, reintentando…', 'err');
+      } else if (!r.ok) throw new Error(r.status);
+      else setEstado('conectado', 'ok');
+    } catch (e) {
+      setEstado('error al enviar', 'err');   // red o tiempo agotado: puede haber llegado, no se repite
+    }
+    enviando = false;
+    bombear();
   };
+  const enviar = (cmd) => { pendientes.push(cmd); bombear(); };
   const toque = () => { try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} };
 
   document.getElementById('next').addEventListener('click', () => { toque(); enviar({ c: 'next' }); });

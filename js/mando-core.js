@@ -16,14 +16,26 @@
     return typeof s === 'string' && CHANNEL.test(s);
   }
 
-  /* Devuelve la orden normalizada, o null si el texto no es una orden válida. */
-  function parseCommand(text) {
-    var o;
-    try { o = JSON.parse(text); } catch (e) { return null; }
+  var MAX_LOTE = 50;
+
+  function simple(o) {
     if (!o || typeof o !== 'object') return null;
     if (o.c === 'next' || o.c === 'prev' || o.c === 'reveal' || o.c === 'hello') return { c: o.c };
     if (o.c === 'vote' && (o.v === 'A' || o.v === 'B') && (o.d === 1 || o.d === -1)) return { c: 'vote', v: o.v, d: o.d };
     return null;
+  }
+
+  /* Devuelve la orden normalizada, o null si el texto no es una orden válida.
+     {"c":"multi","l":[...]} es un lote de órdenes simples (1 a 50), para gastar menos envíos. */
+  function parseCommand(text) {
+    var o;
+    try { o = JSON.parse(text); } catch (e) { return null; }
+    if (o && o.c === 'multi') {
+      if (!Array.isArray(o.l) || o.l.length < 1 || o.l.length > MAX_LOTE) return null;
+      var l = o.l.map(simple);
+      return l.indexOf(null) === -1 ? { c: 'multi', l: l } : null;
+    }
+    return simple(o);
   }
 
   /* URL de la página del mando, junto a la página actual. */
@@ -36,7 +48,7 @@
     return u.href + '?c=' + channel;
   }
 
-  var api = { NTFY: NTFY, newChannel: newChannel, isChannel: isChannel, parseCommand: parseCommand, remoteUrl: remoteUrl };
+  var api = { NTFY: NTFY, MAX_LOTE: MAX_LOTE, newChannel: newChannel, isChannel: isChannel, parseCommand: parseCommand, remoteUrl: remoteUrl };
   if (typeof window !== 'undefined') window.MandoCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

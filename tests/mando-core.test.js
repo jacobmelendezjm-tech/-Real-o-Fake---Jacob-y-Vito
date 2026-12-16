@@ -43,3 +43,16 @@ test('remoteUrl apunta a /mando en web y a mando.html en local', () => {
 test('NTFY es el servidor público', () => {
   assert.equal(M.NTFY, 'https://ntfy.sh');
 });
+
+test('parseCommand acepta lotes de órdenes válidas en orden', () => {
+  assert.deepEqual(M.parseCommand('{"c":"multi","l":[{"c":"next"},{"c":"vote","v":"A","d":1,"x":2},{"c":"reveal"}]}'),
+    { c: 'multi', l: [{ c: 'next' }, { c: 'vote', v: 'A', d: 1 }, { c: 'reveal' }] });
+});
+
+test('parseCommand rechaza lotes vacíos, anidados, con órdenes malas o de más de 50', () => {
+  const muchos = JSON.stringify({ c: 'multi', l: Array(51).fill({ c: 'next' }) });
+  for (const t of ['{"c":"multi","l":[]}', '{"c":"multi"}', '{"c":"multi","l":{}}',
+    '{"c":"multi","l":[{"c":"next"},{"c":"borrar"}]}', '{"c":"multi","l":[{"c":"multi","l":[{"c":"next"}]}]}', muchos]) {
+    assert.equal(M.parseCommand(t), null, t);
+  }
+});

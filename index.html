@@ -520,6 +520,7 @@ let conectado=false;
 /* al conectarse el móvil, el panel enseña "Mando conectado" un momento y se cierra (así el QR deja de estar proyectado) */
 function setConectado(on){if(on&&!conectado&&!mPanel.hidden)setTimeout(cerrarMando,1500);conectado=on;mEstado.textContent=on?'Mando conectado':'Esperando al móvil…';mEstado.classList.toggle('on',on);mBtn.classList.toggle('on',on);}
 function applyCommand(cmd){
+ if(cmd.c==='multi'){cmd.l.forEach(applyCommand);return;}
  setConectado(true);
  if(cmd.c==='next')step(1);
  else if(cmd.c==='prev')step(-1);
