@@ -163,6 +163,14 @@ test('ordenador: hello marca el mando como conectado', async (browser) => {
   await until(async () => assert.match(await page.locator('#mandoEstado').textContent(), /Mando conectado/));
 });
 
+test('ordenador: el panel se cierra solo al conectar el móvil', async (browser) => {
+  const { page, enviar, abrirPanel } = await abrirPresentacion(browser);
+  await abrirPanel();
+  await enviar({ c: 'hello' });
+  await until(async () => assert.match(await page.locator('#mandoEstado').textContent(), /Mando conectado/));
+  await until(async () => assert.equal(await page.locator('#mandoPanel').isVisible(), false), 4000);
+});
+
 test('ordenador: next y prev mueven la presentación', async (browser) => {
   const { enviar, paso, abrirPanel } = await abrirPresentacion(browser);
   await abrirPanel();
