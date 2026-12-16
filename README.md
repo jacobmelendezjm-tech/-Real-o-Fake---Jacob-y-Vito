@@ -3,8 +3,8 @@
 Web interactiva para la ACT 4 Greenwashing (MP0 1708 Sostenibilidad).
 Autores: Jacob Abraham Meléndez Sierra y Vito.
 
-Es una web estática: un solo `index.html` con el HTML, el CSS y el JavaScript.
-No necesita instalar dependencias. Las fuentes se cargan de Google Fonts, así que hace falta internet.
+Es una web estática: `index.html` (la presentación), `mando.html` (el mando del móvil) y `js/`.
+No necesita instalar dependencias para verla. Las fuentes se cargan de Google Fonts, así que hace falta internet.
 
 ## Verla en local (VS Code)
 
@@ -33,3 +33,12 @@ Opción B, con GitHub:
 - Flechas ← → o barra espaciadora: avanzar o retroceder (14 pasos, igual que el guion).
 - Portada: mueve el ratón o arrastra la línea; clic en el cocodrilo o en los cazas.
 - Tarjeta del detective: botones + y − para contar votos y "Revelar el falso" (doble clic).
+- Botón **Mando** (o tecla M): muestra un QR. Escanéalo con el móvil y podrás avanzar, retroceder,
+  votar y revelar desde el móvil. Las órdenes viajan por [ntfy.sh](https://ntfy.sh) (gratis, sin cuenta,
+  unos 250 mensajes al día por conexión; una exposición gasta unos 50). El teclado sigue funcionando igual.
+
+## Tests
+
+    npm install
+    npm test            # lógica del mando
+    npm run test:e2e    # pruebas en el navegador (usa Microsoft Edge)
