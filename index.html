@@ -526,7 +526,9 @@ function applyCommand(cmd){
 function escuchar(){
  if(fuente)fuente.close();
  fuente=new EventSource(MC.NTFY+'/'+canal+'/sse');   /* EventSource vuelve a conectar solo si se corta */
- fuente.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}if(!m||m.event!=='message')return;const cmd=MC.parseCommand(m.message);if(cmd)applyCommand(cmd);};}
+ fuente.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}if(!m||m.event!=='message')return;const cmd=MC.parseCommand(m.message);if(cmd)applyCommand(cmd);};
+ /* tras un error HTTP (no de red) EventSource se rinde: volver a intentarlo */
+ fuente.onerror=()=>{const f=fuente;if(f.readyState===EventSource.CLOSED)setTimeout(()=>{if(fuente===f)escuchar();},3000);};}
 function nuevoCanal(){canal=MC.newChannel();try{localStorage.setItem(KEY,canal);}catch(e){}setConectado(false);escuchar();pintarQR();}
 function pintarQR(){const url=MC.remoteUrl(location.href,canal),q=qrcode(0,'M');q.addData(url);q.make();
  mQR.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true,alt:'Código QR del mando'});mLink.href=url;mLink.textContent=url;}

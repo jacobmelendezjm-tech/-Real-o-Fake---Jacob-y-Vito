@@ -84,11 +84,28 @@ test('mando: si ntfy falla muestra un aviso de error', async (browser) => {
   await until(async () => assert.match(await page.locator('#estado').textContent(), /error/i));
 });
 
+test('mando: un envío atascado no bloquea los siguientes', async (browser) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const enviados = [];
+  let atascar = true;
+  await page.route('https://ntfy.sh/**', async (route) => {
+    const body = JSON.parse(route.request().postData());
+    if (body.c === 'next' && atascar) { atascar = false; return; } // nunca responde
+    enviados.push(body);
+    await route.fulfill({ status: 200, body: '{}', headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto(file('mando.html') + '?c=' + CANAL);
+  await page.getByRole('button', { name: /Siguiente/ }).click();
+  await until(async () => assert.match(await page.locator('#estado').textContent(), /error/i), 8000);
+  await page.getByRole('button', { name: /Anterior/ }).click();
+  await until(() => assert.deepEqual(enviados.at(-1), { c: 'prev' }));
+});
+
 /* ---------- ordenador: index.html ---------- */
 
 // Simula ntfy.sh: cada conexión SSE recibe los mensajes pendientes y se cierra;
 // "retry: 50" hace que el navegador vuelva a conectar enseguida.
-async function abrirPresentacion(browser, context) {
+async function abrirPresentacion(browser, context, { fallos = 0 } = {}) {
   context ??= await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const errores = [];
@@ -99,6 +116,7 @@ async function abrirPresentacion(browser, context) {
   await page.route('https://ntfy.sh/**', async (route) => {
     const url = route.request().url();
     conexiones.push(url);
+    if (fallos > 0) { fallos--; return route.fulfill({ status: 503, body: 'caído', headers: { 'access-control-allow-origin': '*' } }); }
     const body = 'retry: 50\n\n' + pendientes.splice(0).map((msg) =>
       'data: ' + JSON.stringify({ id: 'x', event: 'message', topic: 't', message: msg }) + '\n\n').join('');
     await route.fulfill({ status: 200, body, headers: { 'content-type': 'text/event-stream', 'access-control-allow-origin': '*' } });
@@ -177,6 +195,14 @@ test('ordenador: mensajes que no son órdenes se ignoran sin errores', async (br
   await until(async () => assert.equal(await paso(), '02 / 14'));
   assert.equal(await page.locator('#vA').textContent(), '0');
   assert.deepEqual(errores, []);
+});
+
+test('ordenador: si ntfy responde con un error HTTP vuelve a escuchar solo', async (browser) => {
+  const { enviar, paso, abrirPanel, conexiones } = await abrirPresentacion(browser, undefined, { fallos: 1 });
+  await abrirPanel();
+  await enviar({ c: 'next' });
+  await until(async () => assert.equal(await paso(), '02 / 14'), 8000);
+  assert.ok(conexiones.length >= 2);
 });
 
 test('ordenador: las flechas del teclado siguen funcionando', async (browser) => {
