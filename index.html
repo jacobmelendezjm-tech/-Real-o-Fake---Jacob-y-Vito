@@ -91,13 +91,39 @@ nav.top .count{border:1.5px solid var(--ink);padding:6px 12px;font-size:13px}
 .dots button{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--ink);background:transparent;padding:0}
 .dots button.on{background:var(--gold);border-color:var(--gold)}
 @media(max-width:600px){.dots{display:none}}
+nav.top .mbtn{background:transparent;border:1.5px solid var(--gold);color:var(--gold);padding:5px 12px;font-size:13px;font-weight:700;border-radius:3px;display:flex;align-items:center;gap:6px}
+nav.top .mbtn i{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+nav.top .mbtn.on i{background:var(--lime)}
+.mpanel{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(10,6,40,.78);padding:20px}
+.mpanel[hidden]{display:none}
+.mbox{position:relative;background:var(--deep);border:1.5px solid var(--line);padding:28px;max-width:440px;width:100%;text-align:center;display:grid;gap:14px;justify-items:center}
+.mbox h2{font-family:"Bungee",sans-serif;font-weight:400;font-size:24px}
+.mbox p{color:var(--mute);font-size:15px}
+#mandoQR{background:#fff;padding:12px;width:min(300px,70vw)}
+#mandoQR svg{display:block;width:100%;height:auto}
+#mandoLink{color:var(--gold);font-size:12px;word-break:break-all}
+#mandoEstado{font-size:14px;color:var(--mute)}
+#mandoEstado.on{color:var(--lime)}
+.mclose{position:absolute;right:8px;top:6px;background:none;border:0;font-size:28px;line-height:1;padding:6px 10px}
 </style>
 <nav class="top">
   <div class="logo"><svg viewBox="0 0 32 32"><circle cx="13" cy="13" r="9" fill="none" stroke="#ffc15c" stroke-width="3"/><path d="M20 20l8 8" stroke="#ffc15c" stroke-width="3.5" stroke-linecap="round"/><path d="M8 15q5-6 11-2l-3 3q-4-2-8-1z" fill="#9be15d"/></svg>Detectives ASG</div>
   <a href="#mision">La misión</a><a href="#exp-a">Expediente A</a><a href="#exp-b">Expediente B</a><a href="#reflexion">Reflexión</a><a href="#tarjeta">Tarjeta</a>
+  <button class="mbtn" id="mandoBtn" aria-haspopup="dialog" title="Controla la presentación desde el móvil (tecla M)"><i aria-hidden="true"></i>Mando</button>
   <span class="count mono" id="stepLabel">01 / 14</span>
 </nav>
 <div class="dots" id="dots"></div>
+<div class="mpanel" id="mandoPanel" role="dialog" aria-modal="true" aria-labelledby="mandoT" hidden>
+  <div class="mbox">
+    <button class="mclose" id="mandoCerrar" aria-label="Cerrar">×</button>
+    <h2 id="mandoT">Mando desde el móvil</h2>
+    <p>Escanea este código con la cámara del móvil para manejar la presentación.</p>
+    <div id="mandoQR"></div>
+    <a id="mandoLink" class="mono" target="_blank" rel="noopener"></a>
+    <p id="mandoEstado" class="mono" role="status">Esperando al móvil…</p>
+    <button class="btn ghost" id="mandoNuevo">Nuevo código</button>
+  </div>
+</div>
 
 <style>
 #inicio{overflow:hidden;--p:50%;cursor:ew-resize;background:var(--deep)}
@@ -325,6 +351,8 @@ footer{background:var(--deep);padding:26px 24px;text-align:center;font-size:13px
 </section>
 <footer class="mono">Flechas ← → o barra espaciadora para avanzar · ACT 4 Greenwashing · MP0 1708 Sostenibilidad · Jacob Meléndez y Vito</footer>
 
+<script src="js/qrcode.js"></script>
+<script src="js/mando-core.js"></script>
 <script>
 {
 /* ---------- piezas de ilustración ---------- */
@@ -445,9 +473,11 @@ document.addEventListener('click',e=>{
  else if(b.dataset.move){const id='exp-'+b.dataset.case.toLowerCase();const at=STEPS[cur][0]===id?cur:STEPS.findIndex(s=>s[0]===id),to=at+(+b.dataset.move);go(to,STEPS[to]?.[0]!==id);}
 });
 document.querySelectorAll('nav.top a').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();go(STEPS.findIndex(s=>'#'+s[0]===a.getAttribute('href')));}));
+/* avanza (d=1) o retrocede (d=-1) un paso; solo hace scroll si cambia de sección */
+function step(d){const n=STEPS[cur+d];go(cur+d,!n||n[0]!==STEPS[cur][0]);}
 document.addEventListener('keydown',e=>{
- if(['ArrowRight','ArrowDown','PageDown',' '].includes(e.key)){e.preventDefault();const n=STEPS[cur+1];go(cur+1,!n||n[0]!==STEPS[cur][0]);}
- if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();const p=STEPS[cur-1];go(cur-1,!p||p[0]!==STEPS[cur][0]);}});
+ if(['ArrowRight','ArrowDown','PageDown',' '].includes(e.key)){e.preventDefault();step(1);}
+ if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();step(-1);}});
 const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting)en.target.classList.add('in')}),{threshold:.15});
 document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
 const so=new IntersectionObserver(es=>es.forEach(en=>{if(!en.isIntersecting)return;const id=en.target.id;if(STEPS[cur][0]!==id){const i=STEPS.findIndex(s=>s[0]===id);if(i>=0)go(i,false);}}),{threshold:.55});
@@ -474,10 +504,42 @@ const V={A:0,B:0};let revealed=false;
 const vA=document.getElementById('vA'),vB=document.getElementById('vB'),fooled=document.getElementById('fooled'),meterI=document.getElementById('meterI'),rb=document.getElementById('revealBtn');
 function draw(){vA.value=V.A;vB.value=V.B;const tot=V.A+V.B,p=tot?Math.round(V.A/tot*100):0;
  if(revealed){meterI.style.width=p+'%';fooled.textContent=tot?`Engañados: ${p} % (${V.A} de ${tot})`+(p>=75?' · ¡Objetivo conseguido!':' · No llega al 75 %'):'Sin votos';}else{meterI.style.width='0';fooled.textContent=tot?`${tot} votos registrados`:'';}}
-document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>{V[b.dataset.v]=Math.max(0,V[b.dataset.v]+(+b.dataset.d));draw();}));
-rb.addEventListener('click',()=>{if(!revealed&&rb.dataset.armed!=='1'){rb.dataset.armed='1';rb.textContent='¿Seguro? Pulsa otra vez';return;}revealed=true;rb.textContent='Revelado';rb.disabled=true;document.getElementById('revealBox').classList.add('on');document.getElementById('optB').classList.add('fake');document.getElementById('optA').classList.add('real');draw();});
+function vote(L,d){V[L]=Math.max(0,V[L]+d);draw();}
+function doReveal(){revealed=true;rb.textContent='Revelado';rb.disabled=true;document.getElementById('revealBox').classList.add('on');document.getElementById('optB').classList.add('fake');document.getElementById('optA').classList.add('real');draw();}
+document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>vote(b.dataset.v,+b.dataset.d)));
+rb.addEventListener('click',()=>{if(!revealed&&rb.dataset.armed!=='1'){rb.dataset.armed='1';rb.textContent='¿Seguro? Pulsa otra vez';return;}doReveal();});
 document.getElementById('resetBtn').addEventListener('click',()=>{V.A=0;V.B=0;revealed=false;rb.disabled=false;rb.dataset.armed='';rb.textContent='Revelar el falso';document.getElementById('revealBox').classList.remove('on');['A','B'].forEach(L=>document.getElementById('opt'+L).classList.remove('fake','real'));draw();});
 draw();
+
+/* ---------- mando desde el móvil (órdenes por ntfy.sh; el ordenador solo escucha) ---------- */
+const MC=window.MandoCore,KEY='rof-mando-canal',TARJETA=STEPS.findIndex(s=>s[0]==='tarjeta');
+const mPanel=document.getElementById('mandoPanel'),mBtn=document.getElementById('mandoBtn'),mEstado=document.getElementById('mandoEstado'),mLink=document.getElementById('mandoLink'),mQR=document.getElementById('mandoQR');
+let canal=null,fuente=null;
+try{const s=localStorage.getItem(KEY);if(MC.isChannel(s))canal=s;}catch(e){}
+function setConectado(on){mEstado.textContent=on?'Mando conectado':'Esperando al móvil…';mEstado.classList.toggle('on',on);mBtn.classList.toggle('on',on);}
+function applyCommand(cmd){
+ setConectado(true);
+ if(cmd.c==='next')step(1);
+ else if(cmd.c==='prev')step(-1);
+ else if(cmd.c==='vote'){if(cur!==TARJETA)go(TARJETA);vote(cmd.v,cmd.d);}
+ else if(cmd.c==='reveal'){if(cur!==TARJETA)go(TARJETA);if(!revealed)doReveal();}}
+function escuchar(){
+ if(fuente)fuente.close();
+ fuente=new EventSource(MC.NTFY+'/'+canal+'/sse');   /* EventSource vuelve a conectar solo si se corta */
+ fuente.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){return;}if(!m||m.event!=='message')return;const cmd=MC.parseCommand(m.message);if(cmd)applyCommand(cmd);};}
+function nuevoCanal(){canal=MC.newChannel();try{localStorage.setItem(KEY,canal);}catch(e){}setConectado(false);escuchar();pintarQR();}
+function pintarQR(){const url=MC.remoteUrl(location.href,canal),q=qrcode(0,'M');q.addData(url);q.make();
+ mQR.innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true,alt:'Código QR del mando'});mLink.href=url;mLink.textContent=url;}
+function abrirMando(){if(!canal)nuevoCanal();else pintarQR();mPanel.hidden=false;document.getElementById('mandoCerrar').focus();}
+function cerrarMando(){if(mPanel.hidden)return;mPanel.hidden=true;mBtn.focus();}
+mBtn.addEventListener('click',abrirMando);
+document.getElementById('mandoCerrar').addEventListener('click',cerrarMando);
+document.getElementById('mandoNuevo').addEventListener('click',nuevoCanal);
+mPanel.addEventListener('click',e=>{if(e.target===mPanel)cerrarMando();});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape')cerrarMando();
+ else if((e.key==='m'||e.key==='M')&&!e.ctrlKey&&!e.metaKey&&!e.altKey){mPanel.hidden?abrirMando():cerrarMando();}});
+if(canal)escuchar();
 }
 </script>
 </body>
