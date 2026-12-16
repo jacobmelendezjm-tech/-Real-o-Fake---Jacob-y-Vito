@@ -1,0 +1,9 @@
+{
+  "name": "greenwashing-real-o-fake",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web interactiva ACT 4 Greenwashing: ¿Real o fake?",
+  "scripts": {
+    "dev": "npx serve . -l 3000"
+  }
+}
